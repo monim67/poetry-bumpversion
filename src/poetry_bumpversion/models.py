@@ -14,6 +14,7 @@ class Instruction(BaseModel):
     file: Path
     search_pattern: str = CURRENT_VERSION_MARKER
     replace_pattern: str = NEW_VERSION_MARKER
+    required: bool = False
 
 
 class FileConfig(BaseModel):
@@ -21,6 +22,7 @@ class FileConfig(BaseModel):
 
     search: str = CURRENT_VERSION_MARKER
     replace: str = NEW_VERSION_MARKER
+    required: bool = False
 
 
 class ReplacementConfig(FileConfig):

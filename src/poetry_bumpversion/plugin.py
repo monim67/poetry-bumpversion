@@ -25,6 +25,10 @@ class PluginException(Exception):
     """Raised by poetry-bumpversion plugin."""
 
 
+class RequiredReplacementError(PluginException):
+    """A required file or search pattern is missing."""
+
+
 class FileSkippedException(Exception):
     """Raised on exceptions while processing a file."""
 
@@ -60,6 +64,9 @@ class BumpVersionPlugin(ApplicationPlugin):
                 and command.argument("version")
             ):
                 handle_version_update(cast(VersionCommand, command))
+        except RequiredReplacementError as exc:
+            command.line(_(str(exc)), "error")
+            event.set_exit_code(1)
         except (PluginException, ValidationError) as exc:
             command.line(_(str(exc)), "warning")
         except Exception:  # pragma: no cover
@@ -91,8 +98,17 @@ def handle_version_update(command: VersionCommand) -> None:
         try:
             update_version_in_file(command, instruction, current_version, new_version)
             command.info(_(f"processed file {instruction.file}"))
+        except (OSError, UnicodeError) as exc:
+            if not instruction.required:
+                raise
+            raise RequiredReplacementError(
+                f"could not update file {instruction.file}: {exc}"
+            ) from exc
         except FileSkippedException as exc:
-            command.line(_(f"skipped file {instruction.file}: {str(exc)}"), "warning")
+            message = f"skipped file {instruction.file}: {exc}"
+            if instruction.required:
+                raise RequiredReplacementError(message) from exc
+            command.line(_(message), "warning")
 
     if instruction_count == 0:
         raise PluginException("nothing to do, please add file replacements")
@@ -118,12 +134,14 @@ def read_instructions(pyproject: PyProjectTOML) -> Iterator[Instruction]:
                 file=project_dir / file_path,
                 search_pattern=replacement_config.search,
                 replace_pattern=replacement_config.replace,
+                required=replacement_config.required,
             )
     for file_path, file_config in plugin_config.file.items():
         yield Instruction(
             file=project_dir / file_path,
             search_pattern=file_config.search,
             replace_pattern=file_config.replace,
+            required=file_config.required,
         )
 
 
