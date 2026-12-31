@@ -88,6 +88,18 @@ You can define search and replace terms to be more precise
     search = '__version__ = "{current_version}"'
     replace = '__version__ = "{new_version}"'
 
+By default a missing file or search pattern produces a warning. Set
+``required = true`` on a file or replacement group to stop processing and
+return exit code 1 instead. This also applies if a required file cannot
+be read or written. Use ``poetry version --dry-run`` with your
+version argument to check all required matches before writing changes.
+The plugin runs after Poetry and does not roll back changes already made.
+
+.. code:: toml
+
+    [tool.poetry_bumpversion.file."your_package/__init__.py"]
+    required = true
+
 You can define replacements if you have same search/replace patterns
 across multiple files.
 

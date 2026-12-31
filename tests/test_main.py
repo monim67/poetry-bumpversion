@@ -113,7 +113,63 @@ def test_warning_when_file_doesnt_contain_search_phrase(tmp_path: Path) -> None:
         project_dir / "pyproject.toml",
     )
     result = execute_update_version_command(project_dir, new_version)
+    assert result.returncode == 0
     assert "file doesn't contain search phrase" in result.stdout
+
+
+def test_required_file_without_match(tmp_path: Path) -> None:
+    """Fail if a required replacement cannot find the old version."""
+    project_dir = copy_project("sample-project", tmp_path)
+    fixture = testing_assets / "pyproject-files/nothing-to-update-in-file.toml"
+    config = fixture.read_text() + "\nrequired = true\n"
+    (project_dir / "pyproject.toml").write_text(config)
+    result = execute_update_version_command(project_dir, "1.0.0")
+    assert result.returncode == 1
+    assert "doesn't contain search phrase" in result.stdout
+
+
+def test_required_path_is_directory(tmp_path: Path) -> None:
+    """A required path must be readable as a file."""
+    project_dir = copy_project("sample-project", tmp_path)
+    config = project_dir / "pyproject.toml"
+    with config.open("a") as stream:
+        stream.write(
+            '\n[tool.poetry_bumpversion.file."sample_package"]\nrequired = true\n'
+        )
+    result = execute_update_version_command(project_dir, "1.0.0")
+    assert result.returncode == 1
+    assert "could not update file" in result.stdout
+
+
+def test_required_file_with_match(tmp_path: Path) -> None:
+    """Keep processing files when a required search succeeds."""
+    project_dir = copy_project("sample-project", tmp_path)
+    config = project_dir / "pyproject.toml"
+    with config.open("a") as stream:
+        stream.write(
+            '\n[tool.poetry_bumpversion.file."sample_package/__init__.py"]\n'
+            "required = true\n"
+        )
+    result = execute_update_version_command(project_dir, "1.0.0")
+    assert result.returncode == 0
+    assert "1.0.0" in (project_dir / "sample_package/__init__.py").read_text()
+
+
+def test_required_replacement_missing_file(tmp_path: Path) -> None:
+    """Fail on a missing file in a required group, even on dry runs."""
+    project_dir = copy_project("sample-project", tmp_path)
+    config = project_dir / "pyproject.toml"
+    with config.open("a") as stream:
+        stream.write(
+            "\n[[tool.poetry_bumpversion.replacements]]\n"
+            'files = ["missing.py"]\n'
+            "required = true\n"
+        )
+    result = execute_update_version_command(
+        project_dir, "1.0.0", extra_args=["--dry-run"]
+    )
+    assert result.returncode == 1
+    assert "file not found" in result.stdout
 
 
 def test_project_with_instructions(tmp_path: Path) -> None:
